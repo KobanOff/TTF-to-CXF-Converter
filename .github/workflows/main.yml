@@ -22,3 +22,10 @@ jobs:
         with:
           name: CXF-Fonts
           path: output_cxf/*.cxf
+      - name: Trigger F-Engrave-RU rebuild
+        run: |
+          curl -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${{ secrets.TRIGGER_TOKEN }}" \
+            https://github.com \
+            -d '{"event_type":"fonts-updated"}'
