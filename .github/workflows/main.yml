@@ -1,0 +1,22 @@
+name: Convert TTF to CXF
+on:
+  push:
+    paths:
+      - '*.ttf'
+      - '*.TTF'
+      - 'ttf_to_cxf.py'
+  workflow_dispatch:
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pillow fonttools scikit-image numpy
+      - run: python ttf_to_cxf.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CXF-Fonts
+          path: output_cxf/*.cxf
