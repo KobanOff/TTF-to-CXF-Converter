@@ -4,6 +4,8 @@ on:
     paths:
       - '*.ttf'
       - '*.TTF'
+      - '*.otf'
+      - '*.OTF'
       - 'ttf_to_cxf.py'
   workflow_dispatch:
 jobs:
