@@ -1,4 +1,4 @@
-import glob, math, os
+import math, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from skimage.morphology import skeletonize
@@ -46,13 +46,17 @@ class CXFPen(BasePen):
         if self.cur and self.start and self.cur != self.start:
             self.lines.append((self.cur, self.start))
 
-def skeleton_lines(ttf_path, code, slant=0.0):
-    pil_font = ImageFont.truetype(ttf_path, 120)
+def skeleton_lines(pil_font, code, slant=0.0):
     ch = chr(code)
-    bbox = pil_font.getbbox(ch)
+    try:
+        bbox = pil_font.getbbox(ch)
+    except Exception:
+        return []
     if not bbox:
         return []
     w, h = bbox[2] - bbox[0] + 40, bbox[3] - bbox[1] + 40
+    if w <= 40 or h <= 40:
+        return []
     img = Image.new("L", (w, h), 0)
     ImageDraw.Draw(img).text((20 - bbox[0], 20 - bbox[1]), ch, font=pil_font, fill=255)
     skel = skeletonize(np.array(img) > 128)
@@ -71,21 +75,29 @@ def skeleton_lines(ttf_path, code, slant=0.0):
                 lines.append((p1, p2))
     return lines
 
-def convert(ttf_path, cxf_path, italic=False):
-    font = TTFont(ttf_path)
+def convert(font_path, cxf_path, italic=False):
+    font = TTFont(font_path)
     upem = font["head"].unitsPerEm
     scale = 10.0 / upem
     slant = math.tan(math.radians(15.0)) if italic else 0.0
-    cmap = font.getBestCmap()
+    cmap = font.getBestCmap() or {}
+    if not cmap:
+        for table in font["cmap"].tables:
+            if table.cmap:
+                cmap.update(table.cmap)
     gset = font.getGlyphSet()
-    is_single = "graver" in os.path.basename(ttf_path).lower()
+    is_single = "graver" in os.path.basename(font_path).lower()
+    pil_font = None if is_single else ImageFont.truetype(font_path, 120)
     out = ["# Format: CXF", "# LetterSpacing: 2.0", "# WordSpacing: 6.0", "# LineSpacingFactor: 1.4", ""]
     for code in sorted(cmap.keys()):
-        if code < 32:
+        if code < 32 or code > 0xFFFF:
             continue
         if is_single:
             pen = CXFPen(gset, scale, slant)
-            gset[cmap[code]].draw(pen)
+            try:
+                gset[cmap[code]].draw(pen)
+            except Exception:
+                continue
             clean, seen = [], set()
             for a, b in pen.lines:
                 k = (round(a[0], 3), round(a[1], 3), round(b[0], 3), round(b[1], 3))
@@ -93,7 +105,7 @@ def convert(ttf_path, cxf_path, italic=False):
                 if k not in seen and rk not in seen:
                     seen.add(k); seen.add(rk); clean.append((a, b))
         else:
-            clean = skeleton_lines(ttf_path, code, slant)
+            clean = skeleton_lines(pil_font, code, slant)
         if clean or code == 32:
             out.append(f"[{code:04X}] {chr(code)}")
             for a, b in clean:
@@ -103,7 +115,12 @@ def convert(ttf_path, cxf_path, italic=False):
         f.write("\n".join(out))
 
 os.makedirs("output_cxf", exist_ok=True)
-for ttf_file in glob.glob("*.ttf"):
-    base = os.path.splitext(ttf_file)[0]
-    convert(ttf_file, f"output_cxf/{base}.cxf", False)
-    convert(ttf_file, f"output_cxf/{base}_Italic.cxf", True)
+files = [f for f in os.listdir(".") if f.lower().endswith((".ttf", ".otf"))]
+for font_file in files:
+    base = os.path.splitext(font_file)[0].replace(" ", "_")
+    try:
+        convert(font_file, f"output_cxf/{base}.cxf", False)
+        convert(font_file, f"output_cxf/{base}_Italic.cxf", True)
+        print("OK:", font_file)
+    except Exception as e:
+        print("SKIP:", font_file, e)
